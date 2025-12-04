@@ -1,0 +1,103 @@
+# logistic_medical.py (تعديل لعرض النتيجة مع حالة المريض)
+
+import pandas as pd
+import numpy as np
+from scipy import stats
+from sklearn.preprocessing import StandardScaler
+
+# -----------------------------
+# 1️⃣ تحميل الداتا
+# -----------------------------
+df = pd.read_csv("diabetes.csv")  # ضع مسار الملف المناسب
+
+# -----------------------------
+# 2️⃣ التعامل مع Missing Values
+# -----------------------------
+cols_with_missing = ['Glucose', 'BloodPressure', 'SkinThickness', 'Insulin', 'BMI']
+for col in cols_with_missing:
+    df[col] = df[col].replace(0, np.nan)
+    df[col] = df[col].fillna(df[col].median())
+
+# -----------------------------
+# 3️⃣ إزالة Duplicates
+# -----------------------------
+df = df.drop_duplicates()
+
+# -----------------------------
+# 4️⃣ إزالة Outliers (Z-score)
+# -----------------------------
+z_scores = np.abs(stats.zscore(df))
+df = df[(z_scores < 3).all(axis=1)]
+
+# -----------------------------
+# 6️⃣ Normalization / Standardization
+# -----------------------------
+scaler = StandardScaler()
+features = df.drop("Outcome", axis=1)
+scaled_features = scaler.fit_transform(features)
+X = scaled_features
+y = df["Outcome"].values.reshape(-1, 1)
+
+# -----------------------------
+# 7️⃣ تقسيم البيانات train / test
+# -----------------------------
+split = int(0.8 * len(X))
+X_train, X_test = X[:split], X[split:]
+y_train, y_test = y[:split], y[split:]
+df_test = df.iloc[split:].copy()  # نسخة من بيانات الاختبار لعرضها مع النتائج
+
+# -----------------------------
+# 8️⃣ Logistic Regression Functions
+# -----------------------------
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def compute_loss(y, y_pred):
+    m = len(y)
+    return - (1/m) * np.sum(y*np.log(y_pred + 1e-9) + (1-y)*np.log(1 - y_pred + 1e-9))
+
+def train_logistic_regression(X, y, lr=0.01, epochs=2000):
+    m, n = X.shape
+    weights = np.zeros((n, 1))
+    bias = 0
+
+    for i in range(epochs):
+        z = np.dot(X, weights) + bias
+        y_pred = sigmoid(z)
+
+        dw = (1/m) * np.dot(X.T, (y_pred - y))
+        db = (1/m) * np.sum(y_pred - y)
+
+        weights -= lr * dw
+        bias -= lr * db
+
+        if i % 200 == 0:
+            loss = compute_loss(y, y_pred)
+            print(f"Epoch {i}: Loss = {loss:.4f}")
+
+    return weights, bias
+
+def predict(X, weights, bias):
+    y_pred = sigmoid(np.dot(X, weights) + bias)
+    return (y_pred > 0.5).astype(int)
+
+# -----------------------------
+# 9️⃣ تدريب الموديل
+# -----------------------------
+weights, bias = train_logistic_regression(X_train, y_train)
+
+# -----------------------------
+# 🔟 التقييم على Test Set
+# -----------------------------
+y_pred_test = predict(X_test, weights, bias)
+accuracy = np.mean(y_pred_test == y_test)
+print("Test Accuracy:", accuracy)
+
+# -----------------------------
+# 1️⃣1️⃣ عرض البيانات مع حالة المريض
+# -----------------------------
+df_test['Predicted_Outcome'] = y_pred_test
+df_test['Patient_Status'] = df_test['Predicted_Outcome'].apply(lambda x: 'diabetic' if x == 1 else 'Not diabetic')
+
+# عرض النتائج
+print(df_test)
